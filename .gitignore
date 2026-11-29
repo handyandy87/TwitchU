@@ -1,0 +1,46 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# devkitPro build output
+build/
+build-jit/
+build-nojit/
+build-test/
+build-dfg/
+*.o
+*.d
+*.a
+*.elf
+*.map
+
+# Console binaries. Releases carry these, history never does.
+*.wps
+*.wms
+*.rpx
+*.rpl
+*.wuhb
+*.3gx
+*.3dsx
+*.cia
+*.smdh
+
+# Dumps and keys pulled off a console.
+otp.bin
+seeprom.bin
+boot9.bin
+boot11.bin
+movable.sed
+essential.exefs
+
+# Sources the engine port fetches at pinned versions. webkit/fetch.sh gets them back.
+webkit/src/
+
+# Python bytecode caches.
+__pycache__/
+*.pyc
+
+# Litefin's source and its built web app, which wiiu/LitefinU/fetch.sh gets back at a pinned commit.
+wiiu/LitefinU/web/

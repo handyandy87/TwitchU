@@ -1,0 +1,115 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# A tag and the branch it points into are different refs, so pushing both still gets a
+# build for each.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The app's own sources against devkitPPC and the page's scripts against node, with no engine
+  # build. Every push and pull request.
+  check:
+    name: Check TwitchU
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Build the toolchain image
+        run: docker build --progress=plain -t toolchain .
+
+      - name: Syntax
+        run: docker run --rm -v "$PWD":/app toolchain make syntax
+
+      - name: Page scripts
+        run: make page-check
+
+  # The engine and the app. The engine takes a long time cold, so this runs for tags and by hand.
+  build:
+    name: Build TwitchU
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Build the toolchain image
+        run: docker build --progress=plain -t toolchain .
+
+      - name: Build the engine and shader cache from the clean checkout
+        run: docker run --rm -v "$PWD":/app toolchain make engine
+
+      - name: Build the app
+        run: docker run --rm -v "$PWD":/app toolchain make app
+
+      # Everything the container wrote is owned by root. Hand the workspace back whether make
+      # passed or not.
+      - name: Return the workspace
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" .
+
+      # The link deletes the ELF when the console's loader would refuse it, so this only catches
+      # a run that got here with nothing to upload.
+      - name: Check the build survived the link checks
+        run: test -s TwitchU.wuhb
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TwitchU.wuhb
+          path: TwitchU.wuhb
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: TwitchU.wuhb
+
+      # The app carries its own version string, separate from the tag, so a mismatch stops the
+      # release before it ships a build that reports the wrong version.
+      - name: Check the version matches the tag
+        run: |
+          declared=$(grep -rhoE 'WEBAPP_VERSION\("[^"]*"\)' src | sed -E 's/.*\("(.*)"\)$/\1/')
+          echo "tag: $GITHUB_REF_NAME | declared: $declared"
+          if [ "$GITHUB_REF_NAME" != "$declared" ]; then
+            echo "::error::src declares $declared but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      # Re-runnable: a retried job replaces the asset instead of failing on the release the
+      # first attempt already made.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" TwitchU.wuhb --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" TwitchU.wuhb \
+              --title "$GITHUB_REF_NAME" \
+              --verify-tag \
+              --notes "Copy \`TwitchU.wuhb\` to \`sd:/wiiu/apps/\`."
+          fi
