@@ -7,6 +7,7 @@
 #include "ChatLog.h"
 #include "ChatText.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -36,14 +37,6 @@ inline uint8_t badgeBit(const std::string& name)
     if (name == "subscriber" || name == "founder")
         return kBadgeSubscriber;
     return 0;
-}
-
-// Badge pictures come from Twitch's picture CDN over https and nowhere else.
-inline bool badgeUrlOk(const std::string& url)
-{
-    static const char kPrefix[] = "https://static-cdn.jtvnw.net/";
-    return url.size() > sizeof(kPrefix) && url.size() <= 256 && !url.compare(0, sizeof(kPrefix) - 1, kPrefix)
-        && url.find_first_of(" \"\\") == std::string::npos;
 }
 
 inline bool hexColor(const std::string& text, uint32_t& rgb)
@@ -260,7 +253,7 @@ inline bool parseChatMessages(const std::string& s, std::vector<ChatLine>& out)
         line.emotes = emoteBytes(line.text, emotes);
         std::vector<std::string> urls;
         for (auto& url : line.badgeUrls) {
-            if (urls.size() < kChatBadgesMost && badgeUrlOk(url))
+            if (urls.size() < kChatBadgesMost && pictureURLOk(url))
                 urls.push_back(std::move(url));
         }
         line.badgeUrls = std::move(urls);

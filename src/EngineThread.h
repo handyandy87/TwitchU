@@ -32,9 +32,9 @@ public:
     // Starts the thread. False when it couldn't be made.
     bool start();
     // Asks the thread to finish and waits for it. It ends the player on the way out, so the screen
-    // has to let go of videoSource() first.
-    // Waits up to 5 s for the thread to end. false when it's still running: it's left alone, and
-    // this object and everything the thread uses have to stay.
+    // has to let go of videoSource() first. False when it's still running after
+    // Present::kExitHoldMs: it's left alone, and this object and everything the thread uses have to
+    // stay.
     bool stop();
 
     // Where the video box's pictures come from once the thread has made the player, null before.

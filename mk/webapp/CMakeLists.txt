@@ -162,7 +162,7 @@ ffmpeg_set(${APP_NAME} ${FFMPEG_SET})
 # The app's /vol/content: the page in data/web under the app's folder, the content's env.txt, the
 # NOTICE, ICU's data and the images WebCore asks for by name in resources/, and Mozilla's roots, as
 # the engine's fetch.sh gets them from curl, for HTTPS.
-set(CA_BUNDLE "${ENGINE_DIR}/src/cacert-2026-09-25.pem" CACHE FILEPATH "PEM root certificates, shipped as ca-bundle.crt")
+set(CA_BUNDLE "${ENGINE_DIR}/src/cacert-2026-12-03.pem" CACHE FILEPATH "PEM root certificates, shipped as ca-bundle.crt")
 set(CONTENT_DIR "${CMAKE_CURRENT_BINARY_DIR}/content")
 # Everything in it comes from this configure, so it starts empty, and the wuhb never packs a file an
 # earlier configure put there.

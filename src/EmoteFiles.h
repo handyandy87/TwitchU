@@ -14,6 +14,7 @@
 
 #include "AtomicFile.h"
 #include "EmotePng.h"
+#include "Fnv.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -36,11 +37,8 @@ constexpr size_t kPictureHeadMost = sizeof(kPictureMagic) + 1 + kPictureKeyMost 
 // The file's name, without .PIC: FNV-1a of the key in upper case hex.
 inline std::string pictureName(const std::string& key)
 {
-    uint32_t hash = 2166136261u;
-    for (char c : key)
-        hash = (hash ^ static_cast<uint8_t>(c)) * 16777619u;
     char name[9];
-    snprintf(name, sizeof(name), "%08X", static_cast<unsigned>(hash));
+    snprintf(name, sizeof(name), "%08X", static_cast<unsigned>(fnv1a(key)));
     return name;
 }
 

@@ -9,6 +9,7 @@
 #include "EmoteFiles.h"
 #include "EmoteWork.h"
 #include "Thread.h"
+#include "TileSurface.h"
 #include "wiiucompat.h"
 
 #include <cairo.h>
@@ -21,7 +22,6 @@
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -272,6 +272,11 @@ struct Card {
         if (!wiiu_writer_call_droppable("emote picture", writeJob, job)) {
             --queued;
             delete job;
+            std::lock_guard<std::mutex> locker(pending->lock);
+            auto at = pending->bytes.find(id);
+            if (at != pending->bytes.end() && at->second == copy)
+                pending->bytes.erase(at);
+            return false;
         }
         return true;
     }
@@ -475,20 +480,13 @@ public:
             done.swap(m_done);
         }
         for (auto& picture : done) {
-            cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, picture.tile.width, picture.tile.height);
+            cairo_surface_t* surface = tileSurface(picture.tile);
             // No surface: the id leaves the queue's done ones, so it's asked for again.
-            if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
-                cairo_surface_destroy(surface);
+            if (!surface) {
                 gone.push_back(picture.id);
                 continue;
             }
-            cairo_surface_flush(surface);
-            auto* row = cairo_image_surface_get_data(surface);
-            int stride = cairo_image_surface_get_stride(surface);
-            for (int y = 0; y < picture.tile.height; ++y, row += stride)
-                memcpy(row, picture.tile.pixels.data() + static_cast<size_t>(y) * picture.tile.width, picture.tile.width * sizeof(uint32_t));
-            cairo_surface_mark_dirty(surface);
-            size_t bytes = static_cast<size_t>(stride) * picture.tile.height;
+            size_t bytes = static_cast<size_t>(cairo_image_surface_get_stride(surface)) * picture.tile.height;
             for (auto& key : m_tiles.put(picture.id, Surface(surface), bytes))
                 gone.push_back(key);
             ++m_counts.loaded;

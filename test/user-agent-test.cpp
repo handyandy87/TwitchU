@@ -25,7 +25,7 @@ static const char* const kEngine = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15
 int main()
 {
     std::string agent = twitchUserAgent(kEngine, nullptr);
-    check(agent == std::string(kEngine) + " TwitchU/0.1.0 (Nintendo WiiU)", "unset gives the engine's agent plus TwitchU");
+    check(agent == std::string(kEngine) + " TwitchU/" + (App::kAppVersion + 1) + " (Nintendo WiiU)", "unset gives the engine's agent plus TwitchU");
     check(twitchUserAgent(kEngine, "") == agent, "an empty TWITCHU_UA is the same as unset");
     check(agent.compare(0, 13, "Mozilla/5.0 (") == 0 && agent.find("(Macintosh; Intel Mac OS X 10_15_7)") == 12,
           "the platform is still Safari's");

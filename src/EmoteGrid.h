@@ -20,9 +20,6 @@ namespace TwitchTV {
 struct Emote {
     std::string id;
     std::string name;
-    std::string set;
-    std::string owner;
-    std::string type;
 };
 
 // Where the grid goes on the 854x480 GamePad, above the keys at kKeysTop. 52 px tiles on a 60 px
@@ -72,15 +69,6 @@ inline double speed(double y, double heldFrames)
 }
 } // namespace EmoteStick
 
-// Code points in UTF-8 text.
-inline size_t codePoints(const std::string& text)
-{
-    size_t count = 0;
-    for (char c : text)
-        count += (static_cast<unsigned char>(c) & 0xc0) != 0x80;
-    return count;
-}
-
 // What a tap on name adds to draft: a space first unless the draft is empty or ends in one, then
 // the name and a space. Empty when the result would run past most.
 inline std::string emotePaste(const std::string& draft, const std::string& name, size_t most = EmoteLayout::kMaxLength)
@@ -88,7 +76,7 @@ inline std::string emotePaste(const std::string& draft, const std::string& name,
     if (name.empty())
         return { };
     std::string text = (draft.empty() || draft.back() == ' ' ? "" : " ") + name + " ";
-    if (codePoints(draft) + codePoints(text) > most)
+    if (countPoints(draft) + countPoints(text) > most)
         return { };
     return text;
 }
@@ -108,7 +96,7 @@ public:
         if (!emoteIdOk(id) || !fits(name))
             return;
         m_list.erase(std::remove_if(m_list.begin(), m_list.end(), [&](const Emote& e) { return e.id == id; }), m_list.end());
-        m_list.insert(m_list.begin(), Emote { id, name, { }, { }, { } });
+        m_list.insert(m_list.begin(), Emote { id, name });
         if (m_list.size() > kMost)
             m_list.resize(kMost);
     }
@@ -141,7 +129,7 @@ public:
             std::string name = line.substr(tab + 1);
             bool seen = std::any_of(m_list.begin(), m_list.end(), [&](const Emote& e) { return e.id == id; });
             if (!seen && emoteIdOk(id) && fits(name))
-                m_list.push_back(Emote { id, name, { }, { }, { } });
+                m_list.push_back(Emote { id, name });
         }
     }
 
@@ -157,8 +145,9 @@ private:
     std::vector<Emote> m_list;
 };
 
-// wiiu.chat.emotes()'s JSON: { list, emotes: [ { id, name, set, owner, type } ], reason }. False
-// for anything that doesn't read. An id has to be letters, digits and _, so it can name a file.
+// wiiu.chat.emotes()'s JSON: { list, emotes: [ { id, name } ], reason }, with any other field
+// skipped. False for anything that doesn't read. An id has to be letters, digits and _, so it can
+// name a file.
 inline bool parseEmoteList(const std::string& s, std::string& list, std::vector<Emote>& emotes, std::string& reason)
 {
     using namespace ChatJSON;
@@ -215,12 +204,6 @@ inline bool parseEmoteList(const std::string& s, std::string& list, std::vector<
                             e.id = value;
                         else if (field == "name")
                             e.name = value;
-                        else if (field == "set")
-                            e.set = value;
-                        else if (field == "owner")
-                            e.owner = value;
-                        else if (field == "type")
-                            e.type = value;
                     } else if (!skipValue(s, i))
                         return false;
                     skipSpace(s, i);
@@ -294,7 +277,7 @@ public:
     const std::string& reason(Tab tab) const { return tab == Tab::Channel ? m_channelReason : m_globalReason; }
     size_t count(Tab tab) const
     {
-        return tab == Tab::Recent ? m_recent.list().size() : tab == Tab::Channel ? m_channel.size() : m_global.size();
+        return listOf(tab).size();
     }
 
     // wiiu.chat.emotes()'s JSON. False when it didn't read.
@@ -338,24 +321,6 @@ public:
         m_open = false;
         m_down = false;
     }
-    // The emote a chat message names, from the Channel and Global lists and Recent: the one with
-    // id, or for an id cut to cut characters, the one whose id starts with it, else the one named
-    // name. Null when there's none.
-    const Emote* find(const std::string& id, const std::string& name, size_t cut) const
-    {
-        bool cutShort = id.size() == cut;
-        const Emote* named = nullptr;
-        for (const auto* list : { &m_channel, &m_global, &m_recent.list() }) {
-            for (const Emote& e : *list) {
-                if (e.id == id || (cutShort && e.id.size() > cut && !e.id.compare(0, cut, id)))
-                    return &e;
-                if (cutShort && !named && e.name == name)
-                    named = &e;
-            }
-        }
-        return named;
-    }
-
     // The keys closed: the next show() picks its tab afresh.
     void reset()
     {
@@ -383,9 +348,9 @@ public:
     // The stick let go or the grid closed: the ramp starts over.
     void stickReleased() { m_stickHeld = 0; }
 
-    // The tile at x, y in the grid as it's scrolled, or -1 for none: a gap between tiles is none.
     bool dragging() const { return m_dragging; }
 
+    // The tile at x, y in the grid as it's scrolled, or -1 for none: a gap between tiles is none.
     int tileAt(int x, int y) const
     {
         using namespace EmoteLayout;

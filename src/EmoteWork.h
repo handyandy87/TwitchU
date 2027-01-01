@@ -29,10 +29,11 @@ struct EmoteLoad {
     bool fromCard { false };
     // A new file went on the card.
     bool wrote { false };
-    // How many bytes of it, and whether the fetch had to open a connection.
+    // How many bytes of it.
     size_t wroteBytes { 0 };
     // The bytes of a picture that came from the CDN and decoded, on the card or not.
     size_t fetchedBytes { 0 };
+    // The fetch had to open a connection.
     bool newConnection { false };
     int status { 0 };
     std::string why;
@@ -68,12 +69,6 @@ EmoteLoad loadPicture(const std::string& id, const std::string& url, Media::Fetc
         load.wroteBytes = load.wrote ? response.body.size() : 0;
     }
     return load;
-}
-
-template<typename Card>
-EmoteLoad loadEmote(const std::string& id, Media::Fetcher& fetcher, Card& card, const std::atomic<bool>& stop, bool onCard = true)
-{
-    return loadPicture(id, emoteImageURL(id), fetcher, card, stop, onCard);
 }
 
 } // namespace TwitchTV

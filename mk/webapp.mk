@@ -5,7 +5,7 @@
 #   make             the engine, then the app: TARGET.wuhb next to the Makefile
 #   make engine      the engine alone, fetching its sources the first time
 #   make app         the app alone, against the engine as it stands
-#   make syntax      src through devkitPPC's compiler with -fsyntax-only, with no engine build
+#   make syntax      src through devkitPPC's compiler with -fsyntax-only
 #   make page-check  the page's scripts through node --check
 #
 # The app links the engine built with JavaScriptCore's baseline and DFG JITs, in BISCOTTI/build/
@@ -15,17 +15,24 @@
 # alignment, calls inside the static constructor tables, stubs in front of libgcc's register save
 # helpers, stwcx. without a dcbst, the 64 MiB code area and malloc's lock.
 #
-# A project can add targets after the include. An app with more to build than the page (a fetch
-# step, say) lists it as a prerequisite of all before the include.
+# A project can add targets after the include. An app whose page is fetched or built has a web rule
+# for it, a prerequisite of all from before the include. The release workflow runs make web on
+# the runner, then make app REQUIRE_WEB=1, so the app's content.cmake can fail without the page.
 
+# page-check, web and clean run where there's no toolchain.
+ifneq ($(filter-out page-check web clean,$(or $(MAKECMDGOALS),all)),)
+ifeq ($(wildcard $(BISCOTTI)/Makefile),)
+$(error Biscotti is missing from $(BISCOTTI). Run git submodule update --init in the app folder)
+endif
 ifeq ($(strip $(DEVKITPRO)),)
 $(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>/devkitpro")
+endif
 endif
 
 TITLE ?= $(TARGET)
 AUTHOR ?= $(TARGET)
 FFMPEG_SET ?= web
-JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
+JOBS ?= 4
 BISCOTTI_ABS := $(abspath $(BISCOTTI))
 JSC_DFG ?= 1
 JSC_JIT ?= 0
@@ -60,14 +67,15 @@ app:
 	ninja -C "$(BUILD)"
 	cp "$(BUILD)/$(TARGET).wuhb" "$(TOPDIR)/$(TARGET).wuhb"
 
-# cairo's and FreeType's headers come from the engine's deps when they're built, and nothing in src
-# needs them otherwise.
+# The default syntax check only needs the headers in the checkout and the toolchain.
 SYNTAX_FLAGS := -std=gnu++20 -mcpu=750 -meabi -mhard-float -ffunction-sections -fdata-sections -O0 -Wall -Wextra \
 	-Werror -D__WIIU__ -D__WUT__ -DAPP_NAME=\"$(TARGET)\" '-DAPP_TITLE="$(TITLE)"' -DAPP_FOLDER=\"$(APP_FOLDER)\" \
 	-isystem $(DEVKITPRO)/wut/include -isystem $(DEVKITPRO)/wut/usr/include -isystem $(DEVKITPRO)/portlibs/ppc/include \
 	-isystem $(DEPS_PREFIX)/include -I$(TOPDIR)/src -I$(BISCOTTI_ABS)/port/Source/WebKitLegacy/wiiu \
 	-I$(BISCOTTI_ABS)/present -I$(BISCOTTI_ABS)/media -I$(BISCOTTI_ABS)/deps/compat
 
+# An app with its own syntax.sh runs that from its Makefile instead.
+ifeq ($(wildcard $(TOPDIR)/syntax.sh),)
 syntax:
 	@failed=0; for file in $(wildcard $(TOPDIR)/src/*.cpp); do \
 		if $(DEVKITPRO)/devkitPPC/bin/powerpc-eabi-g++ $(SYNTAX_FLAGS) -fsyntax-only "$$file"; then \
@@ -76,6 +84,7 @@ syntax:
 			echo "FAIL $${file#$(TOPDIR)/}"; failed=1; \
 		fi; \
 	done; exit $$failed
+endif
 
 page-check:
 	@for file in $(wildcard $(TOPDIR)/data/web/*.js); do node --check "$$file" && echo "ok   $${file#$(TOPDIR)/}" || exit 1; done

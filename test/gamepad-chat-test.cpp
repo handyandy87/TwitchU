@@ -538,6 +538,25 @@ int main()
         GamePadChat off(true);
         check(!off.setNotice("nothing draws it", [](const char*, size_t length, ChatFont) { return static_cast<double>(length) * 8; }) && off.notice().empty(), "notice: with the chat screen off it isn't kept");
     }
+    // What keeps the loop awake for a draw.
+    {
+        GamePadChat chat(true);
+        const char* line = R"([{"id":"1","login":"a","display":"A","text":"hi"}])";
+        ChatMeasure measure = [](const char*, size_t length, ChatFont) { return length * 8.0; };
+        check(!chat.drawOwed(false, chat.changes(), Mode::Off), "the mirror owes no draw");
+        uint32_t drawn = chat.changes();
+        chat.messages(line, measure);
+        check(chat.changes() != drawn && !chat.drawOwed(false, drawn, Mode::Off), "a message that comes in under the mirror owes none either");
+        chat.start(true);
+        check(chat.drawOwed(false, chat.changes(), Mode::Off), "the chat screen coming up owes one");
+        drawn = chat.changes();
+        check(!chat.drawOwed(true, drawn, Mode::Chat), "once drawn it owes none");
+        chat.messages(line, measure);
+        check(chat.drawOwed(true, drawn, Mode::Chat), "a message on the chat screen owes one");
+        chat.leave();
+        check(chat.drawOwed(true, drawn, Mode::Chat), "leaving owes the mirror");
+        check(!chat.drawOwed(false, drawn, Mode::Chat), "with the mirror back nothing is owed, whatever was drawn last");
+    }
     {
         GamePadChat chat(true);
         check(chat.mirror() && chat.mode() == Mode::Off, "off and mirroring to start with");

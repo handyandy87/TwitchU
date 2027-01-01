@@ -273,6 +273,19 @@ int main()
         check(!queue.want("w", 2, Kind::Picker), "and it is done when it ends");
     }
 
+    // One still waiting becomes the tile too, ahead of the warm ones asked before it.
+    {
+        EmoteFetchQueue queue;
+        for (const char* id : { "w1", "w2", "w3" })
+            queue.want(id, 0, Kind::Warm);
+        check(queue.warmPending() == 3 && queue.seenPending() == 0, "a warm-up counts as nothing on screen");
+        check(queue.want("w3", 0, Kind::Picker) && queue.waiting() == 3, "a picker ask for a waiting warm picture is new, with no second entry");
+        check(queue.warmPending() == 2 && queue.seenPending() == 1, "and it counts as on screen from then");
+        check(!queue.want("w3", 0, Kind::Warm) && queue.seenPending() == 1, "a warm ask doesn't turn it back");
+        std::string id;
+        check(queue.next(0, id) && id == "w3", "it starts first");
+    }
+
     // Scrolling cancels what has not started.
     {
         Sim sim;

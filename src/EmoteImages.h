@@ -5,10 +5,12 @@
 // tiles in the order they were drawn, and a tile the picker stops drawing leaves the queue before
 // it starts. A channel's emotes are fetched to the card ahead of time on two of the six, so the
 // picker mostly finds them there. New files reach the card through the SD writer. Decoded tiles stay
-// in memory up to 4 MB, least recently drawn going first; the card keeps up to 500 PNG files, least
+// in memory up to 4 MB, least recently drawn going first; the card keeps up to 500 files, least
 // recently used going first. A channel's picture takes the same path under its own key, PNG or JPEG.
 
 #pragma once
+
+#include "Fnv.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -31,11 +33,8 @@ inline std::string avatarKey(const std::string& login, const std::string& url)
         if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')
             key += c;
     }
-    uint32_t hash = 2166136261u;
-    for (char c : url)
-        hash = (hash ^ static_cast<uint8_t>(c)) * 16777619u;
     char hex[10];
-    snprintf(hex, sizeof(hex), "_%08x", hash);
+    snprintf(hex, sizeof(hex), "_%08x", static_cast<unsigned>(fnv1a(url)));
     return key.substr(0, 40) + hex;
 }
 
@@ -52,8 +51,8 @@ inline bool emoteIdOk(const std::string& id)
     return true;
 }
 
-// Only Twitch's picture CDN, over https, is fetched for a channel picture.
-inline bool avatarURLOk(const std::string& url)
+// Only Twitch's picture CDN, over https, is fetched for a channel's picture or a badge.
+inline bool pictureURLOk(const std::string& url)
 {
     static const char kPrefix[] = "https://static-cdn.jtvnw.net/";
     return url.size() > sizeof(kPrefix) && url.size() <= 256 && !url.compare(0, sizeof(kPrefix) - 1, kPrefix)

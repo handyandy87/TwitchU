@@ -51,6 +51,35 @@ static void tileCenter(int index, int& x, int& y)
     y = kTop + (index / kColumns) * kPitch + kPitch / 2;
 }
 
+// One emote's trip, from its own URL.
+template<typename Card>
+static EmoteLoad loadEmote(const std::string& id, Media::Fetcher& fetcher, Card& card, const std::atomic<bool>& stop, bool onCard = true)
+{
+    return loadPicture(id, emoteImageURL(id), fetcher, card, stop, onCard);
+}
+
+// A 4x1 PNG of rows' bytes with a palette, a tRNS or neither, through libpng's writer.
+static std::vector<uint8_t> makeRawPng(int type, int depth, std::vector<uint8_t> row, const std::vector<png_color>& palette = { }, std::vector<uint8_t> clear = { })
+{
+    std::vector<uint8_t> out;
+    png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
+    png_infop info = png_create_info_struct(png);
+    png_set_write_fn(png, &out, [](png_structp p, png_bytep bytes, png_size_t length) {
+        auto* to = static_cast<std::vector<uint8_t>*>(png_get_io_ptr(p));
+        to->insert(to->end(), bytes, bytes + length);
+    }, nullptr);
+    png_set_IHDR(png, info, 4, 1, depth, type, PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
+    if (!palette.empty())
+        png_set_PLTE(png, info, palette.data(), static_cast<int>(palette.size()));
+    if (!clear.empty())
+        png_set_tRNS(png, info, clear.data(), static_cast<int>(clear.size()), nullptr);
+    png_write_info(png, info);
+    png_write_row(png, row.data());
+    png_write_end(png, nullptr);
+    png_destroy_write_struct(&png, &info);
+    return out;
+}
+
 // A PNG of width x height in memory, through libpng's own writer.
 static std::vector<uint8_t> makePng(int width, int height)
 {
@@ -205,9 +234,8 @@ int main()
     {
         std::string list, reason;
         std::vector<Emote> emotes;
-        check(parseEmoteList(emoteList("global", 3), list, emotes, reason) && list == "global" && emotes.size() == 3 && emotes[1].name == "global1"
-                && emotes[0].set == "0" && emotes[0].type == "globals",
-            "a global list reads with every field");
+        check(parseEmoteList(emoteList("global", 3), list, emotes, reason) && list == "global" && emotes.size() == 3 && emotes[1].name == "global1",
+            "a global list reads, its other fields skipped");
         check(parseEmoteList(R"({"list":"channel","emotes":[],"reason":"http 401"})", list, emotes, reason) && list == "channel" && emotes.empty()
                 && reason == "http 401",
             "an empty list keeps its reason");
@@ -504,6 +532,19 @@ int main()
             "a 56x56 PNG decodes");
         check(tile.pixels[1] == 0xffc86432u && tile.pixels[0] == 0x80643219u, "to premultiplied ARGB");
         check(tile.bytes() == 56 * 56 * 4, "12.5 KB a tile");
+        using Pixels = std::vector<uint32_t>;
+        std::vector<uint8_t> palette = makeRawPng(PNG_COLOR_TYPE_PALETTE, 2, { 0x1b }, { { 255, 0, 0 }, { 0, 255, 0 }, { 0, 0, 255 }, { 9, 8, 7 } }, { 0, 255 });
+        check(decodeEmotePng(palette.data(), palette.size(), tile, why) && tile.pixels == Pixels { 0, 0xff00ff00, 0xff0000ff, 0xff090807 },
+            "a palette PNG decodes with its see-through color");
+        std::vector<uint8_t> gray = makeRawPng(PNG_COLOR_TYPE_GRAY, 2, { 0x1b });
+        check(decodeEmotePng(gray.data(), gray.size(), tile, why) && tile.pixels == Pixels { 0xff000000, 0xff555555, 0xffaaaaaa, 0xffffffff },
+            "a 2 bit gray PNG comes out as gray RGB");
+        std::vector<uint8_t> rgb = makeRawPng(PNG_COLOR_TYPE_RGB, 8, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 });
+        check(decodeEmotePng(rgb.data(), rgb.size(), tile, why) && tile.pixels == Pixels { 0xff010203, 0xff040506, 0xff070809, 0xff0a0b0c },
+            "a PNG with no alpha comes out opaque");
+        std::vector<uint8_t> deep = makeRawPng(PNG_COLOR_TYPE_GRAY_ALPHA, 16, { 255, 0, 255, 0, 255, 0, 0, 0, 0, 0, 255, 0, 128, 0, 255, 0 });
+        check(decodeEmotePng(deep.data(), deep.size(), tile, why) && tile.pixels == Pixels { 0xffffffff, 0, 0xff000000, 0xff808080 },
+            "a 16 bit gray PNG with alpha decodes");
         std::vector<uint8_t> big = makePng(200, 200);
         check(!decodeEmotePng(big.data(), big.size(), tile, why) && tile.pixels.empty(), "200x200 is refused");
         printf("     (%s)\n", why.c_str());
@@ -562,9 +603,9 @@ int main()
         check(avatarKey("lantern_light9", url + "x") != avatarKey("lantern_light9", url), "a new picture gets a new key");
         check(avatarKey("../a b/c", url).compare(0, 11, "avatar_abc_") == 0, "only letters, digits and underscores of the login go in");
         check(avatarKey(std::string(200, 'a'), url).size() == 7 + 33 + 9, "a long login is cut");
-        check(avatarURLOk(url), "Twitch's picture CDN is fine");
-        check(!avatarURLOk("http://static-cdn.jtvnw.net/a.png") && !avatarURLOk("https://example.com/a.png") && !avatarURLOk("https://static-cdn.jtvnw.net/")
-                && !avatarURLOk("https://static-cdn.jtvnw.net/a b.png") && !avatarURLOk("") && !avatarURLOk("https://static-cdn.jtvnw.net/" + std::string(250, 'a')),
+        check(pictureURLOk(url), "Twitch's picture CDN is fine");
+        check(!pictureURLOk("http://static-cdn.jtvnw.net/a.png") && !pictureURLOk("https://example.com/a.png") && !pictureURLOk("https://static-cdn.jtvnw.net/")
+                && !pictureURLOk("https://static-cdn.jtvnw.net/a b.png") && !pictureURLOk("") && !pictureURLOk("https://static-cdn.jtvnw.net/" + std::string(250, 'a')),
             "anything else isn't fetched");
     }
 

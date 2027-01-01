@@ -156,6 +156,15 @@ public:
     bool holdsIdle() const { return m_mode == Mode::Compose; }
     // Goes up with everything the screen shows, the log's lines included.
     uint32_t changes() const { return m_changes + m_log.changes() + m_scroll.changes(); }
+    // Whether the GamePad's picture is behind this: shown says whether the chat screen is up there
+    // now, drawn and drawnMode are changes() and mode() at its last draw. With the mirror on, only a
+    // chat screen that still has to come down counts, since lines that come in then aren't drawn.
+    bool drawOwed(bool shown, uint32_t drawn, Mode drawnMode) const
+    {
+        if (mirror())
+            return shown;
+        return !shown || changes() != drawn || m_mode != drawnMode;
+    }
     const ChatInfo& info() const { return m_info; }
     // The header's last drawn layout, so touches follow the icon's measured position.
     const ChatLayout::Header& header() const { return m_header; }

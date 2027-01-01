@@ -9,7 +9,6 @@
 namespace TwitchTV {
 
 using Present::atomicReadPath;
-using Present::isFile;
 using Present::readFileUpTo;
 using Present::writeAll;
 using Present::writeFileAtomic;

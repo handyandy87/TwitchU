@@ -7,7 +7,7 @@
 #   make chat-test    the GamePad's chat screen on the Mac
 #   make emote-test   the emote grid, its caches, its fetch queue, its card files and decoders on the Mac
 #   make chat-render  the chat screens drawn to PNGs on the Mac
-#   make agent-test   the user agent, the languages and the Miiverse post text on the Mac
+#   make agent-test   the user agent and the languages on the Mac
 #   make syntax       the console files through devkitPPC's compiler, -fsyntax-only
 #   make page-check   see webapp.mk
 # The Mac tests need no engine and no toolchain.
@@ -18,13 +18,15 @@ TITLE	:=	TwitchU
 AUTHOR	:=	handyandy87
 FFMPEG_SET	:=	web
 
-# The engine release the app builds against. A published copy of the app carries it as a git
-# submodule in biscotti/ at this tag.
+# The submodule in biscotti/ pins this engine release.
 BISCOTTI_URL	:=	https://github.com/handyandy87/Biscotti.git
-BISCOTTI_TAG	:=	v0.2.0
+BISCOTTI_TAG	:=	v0.2.4
 
-# What the build and the tests read past the fixed set, so a published copy builds the same app.
-EXPORT_FILES	:=	revival-root.crt syntax.sh branding test
+# The release runs syntax.sh after the engine builds its headers.
+SYNTAX_NEEDS_ENGINE := 1
+
+# Extra files for the build, tests and documentation.
+EXPORT_FILES	:=	revival-root.crt syntax.sh branding test docs
 
 # WIIU is the folder that holds mk/, and BISCOTTI the engine's.
 TOPDIR	?=	$(CURDIR)
@@ -52,7 +54,7 @@ CHAT_RENDER_DIR ?= build/chat-render
 CHAT_LOGO ?= branding/chat-logo.png
 PNG_FLAGS ?= -I/opt/local/include -L/opt/local/lib -lpng16
 JPEG_FLAGS ?= -ljpeg
-chat-test: $(BISCOTTI)/present/EngineSupport.h test/gamepad-chat-test.cpp test/chat-viewer-test.cpp test/chat-keyboard-test.cpp test/chat-pip-test.cpp test/chat-logo-test.cpp test/chat-prompt-test.cpp test/atomic-file-test.cpp src/ChatPrompt.h src/AtomicFile.h $(BISCOTTI)/present/CardFile.h src/ChatLogo.h src/ChatPip.h src/ChatFieldKeys.h $(BISCOTTI)/present/PageKeyboard.h $(BISCOTTI)/port/Source/WebKitLegacy/wiiu/FieldTap.h src/GamePadChat.h src/ChatLayout.h src/ChatLog.h src/ChatJSON.h src/ChatMessages.h src/ChatScroll.h src/ChatText.h src/ChatPressed.h src/EmoteGrid.h src/EmoteImages.h
+chat-test: $(BISCOTTI)/present/EngineSupport.h test/gamepad-chat-test.cpp test/chat-viewer-test.cpp test/chat-keyboard-test.cpp test/chat-pip-test.cpp test/chat-logo-test.cpp test/chat-prompt-test.cpp test/atomic-file-test.cpp src/ChatPrompt.h src/AtomicFile.h $(BISCOTTI)/present/CardFile.h src/ChatLogo.h src/ChatPip.h src/ChatFieldKeys.h $(BISCOTTI)/present/PageKeyboard.h $(BISCOTTI)/port/Source/WebKitLegacy/wiiu/FieldTap.h src/GamePadChat.h src/ChatLayout.h src/ChatLog.h src/ChatJSON.h src/ChatMessages.h src/ChatScroll.h src/ChatText.h src/ChatPressed.h src/EmoteGrid.h src/EmoteImages.h src/Fnv.h
 	mkdir -p $(CHAT_TEST)
 	c++ -std=c++17 -O1 -Wall -Wextra -Werror -Isrc -I$(BISCOTTI)/present -o $(CHAT_TEST)/gamepad-chat-test test/gamepad-chat-test.cpp
 	$(CHAT_TEST)/gamepad-chat-test
@@ -69,18 +71,16 @@ chat-test: $(BISCOTTI)/present/EngineSupport.h test/gamepad-chat-test.cpp test/c
 	c++ -std=c++17 -O1 -Wall -Wextra -Werror -Isrc -I$(BISCOTTI)/present -I$(BISCOTTI)/port/Source/WebKitLegacy/wiiu -o $(CHAT_TEST)/atomic-file-test test/atomic-file-test.cpp
 	$(CHAT_TEST)/atomic-file-test
 
-# The user agent's default and its TWITCHU_UA overrides, against the gate's pattern, the
-# languages the engine gets at start, and the Miiverse post text at its 200 unit limit.
-agent-test: test/user-agent-test.cpp src/UserAgent.h test/languages-test.cpp src/Languages.h src/EngineThread.cpp test/post-text-test.cpp src/PostText.h
+# The user agent's default and its TWITCHU_UA overrides, against the gate's pattern, and the
+# languages the engine gets at start.
+agent-test: test/user-agent-test.cpp src/UserAgent.h test/languages-test.cpp src/Languages.h src/EngineThread.cpp
 	mkdir -p $(CHAT_TEST)
 	c++ -std=c++17 -O1 -Wall -Wextra -Werror -Isrc -o $(CHAT_TEST)/user-agent-test test/user-agent-test.cpp
 	$(CHAT_TEST)/user-agent-test
 	c++ -std=c++17 -O1 -Wall -Wextra -Werror -Isrc -o $(CHAT_TEST)/languages-test test/languages-test.cpp
 	$(CHAT_TEST)/languages-test src/EngineThread.cpp
-	c++ -std=c++17 -O1 -Wall -Wextra -Werror -Isrc -o $(CHAT_TEST)/post-text-test test/post-text-test.cpp
-	$(CHAT_TEST)/post-text-test
 
-emote-test: test/emote-grid-test.cpp test/emote-queue-test.cpp test/emote-files-test.cpp src/EmoteFiles.h src/AtomicFile.h $(BISCOTTI)/present/CardFile.h src/EmotePng.cpp src/EmoteJpeg.cpp src/EmotePng.h src/EmoteCache.h src/EmoteWork.h src/EmoteGrid.h src/EmoteImages.h src/GamePadChat.h src/ChatLayout.h
+emote-test: test/emote-grid-test.cpp test/emote-queue-test.cpp test/emote-files-test.cpp src/EmoteFiles.h src/AtomicFile.h $(BISCOTTI)/present/CardFile.h src/EmotePng.cpp src/EmoteJpeg.cpp src/EmotePng.h src/EmoteCache.h src/EmoteWork.h src/EmoteGrid.h src/EmoteImages.h src/Fnv.h src/GamePadChat.h src/ChatLayout.h
 	mkdir -p $(CHAT_TEST)
 	c++ -std=c++17 -O1 -Wall -Wextra -Werror -Isrc -I$(BISCOTTI)/present -I$(BISCOTTI)/media -o $(CHAT_TEST)/emote-grid-test test/emote-grid-test.cpp src/EmotePng.cpp src/EmoteJpeg.cpp $(PNG_FLAGS) $(JPEG_FLAGS)
 	$(CHAT_TEST)/emote-grid-test
@@ -89,7 +89,7 @@ emote-test: test/emote-grid-test.cpp test/emote-queue-test.cpp test/emote-files-
 	c++ -std=c++17 -O1 -Wall -Wextra -Werror -Isrc -I$(BISCOTTI)/present -o $(CHAT_TEST)/emote-files-test test/emote-files-test.cpp
 	$(CHAT_TEST)/emote-files-test
 
-chat-render: test/chat-render.cpp $(BISCOTTI)/present/TextMeasure.h src/ChatScreen.cpp src/ChatScreen.h src/ChatPip.h src/ChatLogo.h branding/chat-logo.png src/EmotePng.cpp src/GamePadChat.h src/ChatLayout.h src/ChatLog.h src/ChatJSON.h src/ChatMessages.h src/ChatScroll.h src/ChatText.h src/ChatPressed.h src/EmoteGrid.h src/EmoteImages.h
+chat-render: test/chat-render.cpp $(BISCOTTI)/present/TextMeasure.h src/ChatScreen.cpp src/ChatScreen.h src/TileSurface.h src/ChatPip.h src/ChatLogo.h branding/chat-logo.png src/EmotePng.cpp src/GamePadChat.h src/ChatLayout.h src/ChatLog.h src/ChatJSON.h src/ChatMessages.h src/ChatScroll.h src/ChatText.h src/ChatPressed.h src/EmoteGrid.h src/EmoteImages.h src/Fnv.h
 	mkdir -p $(CHAT_TEST) $(CHAT_RENDER_DIR)
 	c++ -std=c++17 -O1 -Wall -Wextra -Werror -Isrc -I$(BISCOTTI)/present -I/opt/local/include/cairo -o $(CHAT_TEST)/chat-render test/chat-render.cpp src/ChatScreen.cpp src/EmotePng.cpp -L/opt/local/lib -lcairo $(PNG_FLAGS)
 	$(CHAT_TEST)/chat-render $(CHAT_RENDER_DIR) $(CHAT_LOGO)

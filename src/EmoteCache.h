@@ -1,5 +1,5 @@
 // The emote pictures' bookkeeping, with no console calls so the Mac can test it: an LRU capped by
-// size, used for the decoded tiles in memory (bytes) and for the PNG files on the SD card (one
+// size, used for the decoded tiles in memory (bytes) and for the picture files on the SD card (one
 // each), and the queue that decides which picture to fetch next.
 
 #pragma once

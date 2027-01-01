@@ -36,14 +36,11 @@
 #include "BiscottiBrowsing.h"
 #include "ErrorPage.h"
 
-#include <coreinit/debug.h>
 #include <coreinit/time.h>
 #include <malloc.h>
 #include <vpad/input.h>
 
 #include <algorithm>
-#include <cctype>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -191,6 +188,9 @@ bool fastTallOn()
 
 // The script that raises the page's quality cap, run after every load like the zoom script.
 const char* const kTallScript = "window.sstWiiUMaxHeight=1080";
+
+// Takes focus off the page's text field, run on the way back to the stream.
+const char* const kBlurField = "var e=document.activeElement;if(e&&e.tagName==='INPUT')e.blur()";
 
 // The emote grid's Recent list on the SD card: ids and names, nothing about the account.
 std::string recentPath()
@@ -347,7 +347,8 @@ void Session::run()
     logWarning("languages %s: console language %s, region %s", languagesLine(languages).c_str(),
         console.language.empty() ? "unread" : console.language.c_str(), console.region.empty() ? "unread" : console.region.c_str());
     logLine("engine up in %.0f ms", nowMs() - m_startTime);
-    Biscotti::mapHost(kHost, kServerAddress);
+    // The sign-in cookie covers all of twitch.tv, and my server has no use for it.
+    Biscotti::mapHost(kHost, kServerAddress, false);
     auto roots = Biscotti::addTrustRoots(kRevivalRoot);
     logLine("host map %s to %s; extra roots %s", kHost, kServerAddress, roots.c_str());
 
@@ -511,7 +512,7 @@ Biscotti::ViewClient Session::viewClient()
             chatDo(m_chat.update(json), "the page left the channel");
             if (m_chat.info().login != before) {
                 logLine("chat: channel %s%s", m_chat.info().login.empty() ? "none" : m_chat.info().login.c_str(),
-                    m_chat.info().login.empty() ? "" : avatarURLOk(m_chat.info().avatar) ? ", with a picture" : ", no picture");
+                    m_chat.info().login.empty() ? "" : pictureURLOk(m_chat.info().avatar) ? ", with a picture" : ", no picture");
                 m_chatMessages = 0;
             }
         };
@@ -706,7 +707,7 @@ void Session::applyInput()
             // Back to stream: the chat box lets go of its focus, so pressing it again focuses it
             // and asks for the chat screen again.
             if (m_chat.mirror()) {
-                view.runJavaScript("var e=document.activeElement;if(e&&e.tagName==='INPUT')e.blur()");
+                view.runJavaScript(kBlurField);
                 logLine("chat: back to stream");
             }
             continue;
@@ -740,7 +741,7 @@ void Session::applyInput()
             auto what = m_chat.pressB();
             if (before == GamePadChat::Mode::Chat) {
                 logLine("chat: B, back to stream");
-                view.runJavaScript("var e=document.activeElement;if(e&&e.tagName==='INPUT')e.blur()");
+                view.runJavaScript(kBlurField);
             } else if (grid) {
                 logLine("chat: B, emote grid closed");
             } else if (what == GamePadChat::Do::Nothing) {
@@ -984,19 +985,19 @@ void Session::chatFrame()
     }
 }
 
-// The GamePad's page off and the chat screen in its overlay, or the other way round. A redraw
-// for a new mode goes at once, one for new lines or text about 10 times a second at most, and one
-// for a drag or the scroll bar's fade about 30.
 // Whether the chat screen has something to show in the next passes: a message or a mode change not
 // drawn yet, a drag or a fading scroll bar, or the keys up.
 bool Session::chatBusy() const
 {
     if (!m_chat.on())
         return false;
-    return m_chat.changes() != m_chatDrawn || m_chat.mode() != m_chatDrawnMode || m_chat.mode() == GamePadChat::Mode::Compose
+    return m_chat.drawOwed(m_chatShown, m_chatDrawn, m_chatDrawnMode) || m_chat.mode() == GamePadChat::Mode::Compose
         || m_chat.scroll().dragging() || m_chat.scrollBarFading();
 }
 
+// The GamePad's page off and the chat screen in its overlay, or the other way round. A redraw
+// for a new mode goes at once, one for new lines or text about 10 times a second at most, and one
+// for a drag or the scroll bar's fade about 30. A press animates at every pass.
 void Session::chatPaint()
 {
     bool show = !m_chat.mirror();

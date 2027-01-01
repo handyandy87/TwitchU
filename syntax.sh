@@ -1,6 +1,6 @@
 # The console's half of the app through devkitPPC's compiler with -fsyntax-only: every source that
 # includes wut, the engine's seam or the engine's media layer. Nothing is linked and nothing runs,
-# and the engine needn't be built.
+# but the check needs the headers built by make engine.
 # usage: sh syntax.sh   (DEVKITPRO defaults to /opt/devkitpro, DEPS_PREFIX to the engine's deps-wiiu)
 set -e
 cd "$(dirname "$0")"

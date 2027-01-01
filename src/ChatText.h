@@ -13,6 +13,7 @@
 
 #include "ChatLog.h"
 #include "EmoteImages.h"
+#include "Fnv.h"
 
 #include <algorithm>
 #include <cmath>
@@ -162,10 +163,7 @@ inline uint32_t fallbackNameColor(const std::string& login)
 {
     static const uint32_t kColors[] = { 0xff0000, 0x0000ff, 0x008000, 0xb22222, 0xff7f50, 0x9acd32, 0xff4500, 0x2e8b57,
         0xdaa520, 0xd2691e, 0x5f9ea0, 0x1e90ff, 0xff69b4, 0x8a2be2, 0x00ff7f };
-    uint32_t hash = 2166136261u;
-    for (unsigned char c : login)
-        hash = (hash ^ c) * 16777619u;
-    return kColors[hash % (sizeof(kColors) / sizeof(kColors[0]))];
+    return kColors[fnv1a(login) % (sizeof(kColors) / sizeof(kColors[0]))];
 }
 
 namespace ChatTextDetail {

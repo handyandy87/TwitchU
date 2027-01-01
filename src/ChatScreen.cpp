@@ -1,4 +1,4 @@
-// ChatScreen.h's drawing. Sizes and places come from ChatLayout in GamePadChat.h.
+// ChatScreen.h's drawing. Sizes and places come from ChatLayout.h.
 
 #include "ChatScreen.h"
 
@@ -6,13 +6,13 @@
 #include "ChatPressed.h"
 #include "EmotePng.h"
 #include "TextMeasure.h"
+#include "TileSurface.h"
 
 #include <cairo.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <string>
 #include <vector>
 
@@ -40,6 +40,8 @@ constexpr double kLivePillHeight = 18;
 constexpr uint32_t kPreviewFill = 0x0e0e10;
 
 const char* const kEllipsis = "...";
+// In place of the lines while there are none.
+const char* const kWelcome = "Welcome to the chat room!";
 // The GamePad's own field with nothing typed, on the Send bar and in compose. The TV's box has its
 // own words.
 const char* const kPlaceholder = "Send a message";
@@ -229,7 +231,7 @@ void badge(cairo_t* cr, uint8_t which, double x, double y)
 // A badge's picture, the page's own url for it, drawn at the badge's size. Nothing while it loads.
 void badgePicture(cairo_t* cr, const std::string& url, double x, double y)
 {
-    if (!avatarURLOk(url))
+    if (!pictureURLOk(url))
         return;
     cairo_surface_t* image = EmoteImages::picture(avatarKey("badge", url), url);
     if (!image)
@@ -258,6 +260,12 @@ void showPart(cairo_t* cr, double x, double baseline, const std::string& text, s
     show(cr, x, baseline, part);
 }
 
+// Who and what a reply answers, over its line.
+std::string replyLabel(const ChatLine& line)
+{
+    return "Replying to @" + line.replyName + (line.replyText.empty() ? "" : ": " + line.replyText);
+}
+
 // One laid out line with its top at y.
 void drawLine(cairo_t* cr, const ChatLine& line, const std::vector<ChatRow>& laidRows, uint16_t height, double y)
 {
@@ -283,7 +291,7 @@ void drawLine(cairo_t* cr, const ChatLine& line, const std::vector<ChatRow>& lai
         cairo_line_to(cr, kChatLeft + 7.5, y + 12);
         cairo_stroke(cr);
         font(cr, 12, false);
-        std::string text = "Replying to @" + line.replyName + (line.replyText.empty() ? "" : ": " + line.replyText);
+        std::string text = replyLabel(line);
         show(cr, kChatLeft + 14, y + 12, fit(cr, text, kChatWidth - 14));
         y += ChatText::kReplyHeight;
     }
@@ -361,7 +369,7 @@ void drawLines(cairo_t* cr, const ChatLog& log, int top, int bottom, double offs
     if (!log.size()) {
         font(cr, kChatText, false);
         color(cr, kMuted);
-        show(cr, kChatLeft, bottom - 6, "Welcome to the chat room!");
+        show(cr, kChatLeft, bottom - 6, kWelcome);
         return;
     }
     cairo_save(cr);
@@ -387,7 +395,7 @@ int linesRight(cairo_t* cr, const ChatLog& log, int top, int bottom)
     double right = 0;
     if (!log.size()) {
         font(cr, kChatText, false);
-        right = kChatLeft + advance(cr, "Welcome to the chat room!");
+        right = kChatLeft + advance(cr, kWelcome);
     }
     double y = bottom;
     for (size_t i = log.size(); i-- > 0 && y > top;) {
@@ -397,7 +405,7 @@ int linesRight(cairo_t* cr, const ChatLog& log, int top, int bottom)
             break;
         if (line.reply) {
             font(cr, 12, false);
-            std::string text = "Replying to @" + line.replyName + (line.replyText.empty() ? "" : ": " + line.replyText);
+            std::string text = replyLabel(line);
             right = std::max(right, kChatLeft + 14 + advance(cr, fit(cr, text, kChatWidth - 14)));
         }
         for (auto& row : line.rows) {
@@ -715,7 +723,7 @@ void drawTop(cairo_t* cr, GamePadChat& chat, bool video)
     double radius = kAvatar.width / 2.0;
     double avatarPress = chat.pressAmount(ChatPressed::Target::Avatar);
     pressIn(cr, kAvatar, avatarPress);
-    cairo_surface_t* picture = avatarURLOk(info.avatar) ? EmoteImages::picture(avatarKey(info.login, info.avatar), info.avatar) : nullptr;
+    cairo_surface_t* picture = pictureURLOk(info.avatar) ? EmoteImages::picture(avatarKey(info.login, info.avatar), info.avatar) : nullptr;
     // Live pictures sit inside the ring with a small gap, so they shrink by the ring and the gap.
     double inner = info.live ? radius - 4 : radius - 1.5;
     cairo_arc(cr, kAvatar.x + radius, kAvatar.y + radius, inner, 0, 6.28319);
@@ -1201,19 +1209,8 @@ bool loadChatLogo(const char* path)
     std::string why;
     if (!decodeEmotePng(bytes.data(), bytes.size(), tile, why))
         return false;
-    cairo_surface_t* surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, tile.width, tile.height);
-    if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
-        cairo_surface_destroy(surface);
-        return false;
-    }
-    cairo_surface_flush(surface);
-    unsigned char* row = cairo_image_surface_get_data(surface);
-    int stride = cairo_image_surface_get_stride(surface);
-    for (int y = 0; y < tile.height; ++y, row += stride)
-        memcpy(row, tile.pixels.data() + static_cast<size_t>(y) * tile.width, static_cast<size_t>(tile.width) * 4);
-    cairo_surface_mark_dirty(surface);
-    logoSurface = surface;
-    return true;
+    logoSurface = tileSurface(tile);
+    return logoSurface != nullptr;
 }
 
 ChatMeasure chatMeasure()

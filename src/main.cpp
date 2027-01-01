@@ -1,5 +1,5 @@
 // TwitchU for the Wii U: Twitch's TV app, from the page my server serves as www.twitch.tv, on the
-// engine in engine/. The main thread runs Biscotti::App's loop and puts a frame up on both screens
+// engine in webkit/. The main thread runs Biscotti::App's loop and puts a frame up on both screens
 // every vsync, and EngineThread.cpp's thread does everything else.
 
 #include "AppInfo.h"
@@ -19,7 +19,6 @@
 #include "wiiucompat.h"
 
 #include <cairo.h>
-#include <coreinit/debug.h>
 #include <coreinit/time.h>
 
 #include <algorithm>

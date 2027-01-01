@@ -8,7 +8,7 @@
 
 namespace App {
 
-WEBAPP_VERSION("v0.1.0");
+WEBAPP_VERSION("v0.2.2");
 WEBAPP_DESCRIPTION("Twitch's TV app for the Wii U");
 
 } // namespace App

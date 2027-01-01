@@ -88,6 +88,7 @@ int main()
         check(name.size() == 8 && name.find_first_not_of("0123456789ABCDEF") == std::string::npos, "a picture's name is eight upper case hex digits");
         check(file.size() == 12, "a 41 character emote id gets an 8.3 file name");
         check(pictureName(longId) == name && pictureName("25") != name, "the name follows the key");
+        check(pictureName("25") == "88F291A0" && pictureName("a") == "E40C292C", "the names are the ones already on people's cards");
         check(pictureNameOf(file) == name, "a listing's name reads back");
         std::string lower = file;
         for (auto& c : lower)
